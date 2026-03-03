@@ -1,0 +1,14 @@
+.idea/
+.vscode/
+
+/.gradle/
+/build/
+
+.profileconfig.json
+profile.jfr
+
+.trae/
+.lingma/
+
+
+run/
