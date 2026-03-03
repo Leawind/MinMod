@@ -7,19 +7,9 @@
 	"authors": [
 		"Leawind"
 	],
-	"contact": {
-		"homepage": "http://gitea.local/Leawind/MinMod",
-		"sources": "http://gitea.local/Leawind/MinMod"
-	},
 	"license": "MIT",
 	"icon": "assets/minmod/icon.png",
 	"environment": "*",
-	"entrypoints": {
-		"main": []
-	},
-	"mixins": [
-		"minmod.mixins.json"
-	],
 	"depends": {
 		"fabricloader": ">=0.18.4",
 		"minecraft": "~1.21.11",
