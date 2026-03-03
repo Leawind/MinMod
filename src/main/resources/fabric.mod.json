@@ -15,9 +15,7 @@
 	"icon": "assets/minmod/icon.png",
 	"environment": "*",
 	"entrypoints": {
-		"main": [
-			"local.gitea.leawind.minmod.MinMod"
-		]
+		"main": []
 	},
 	"mixins": [
 		"minmod.mixins.json"
