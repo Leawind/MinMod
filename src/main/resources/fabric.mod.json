@@ -10,6 +10,11 @@
 	"license": "MIT",
 	"icon": "assets/minmod/icon.png",
 	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"io.github.leawind.minmod.MinMod"
+		]
+	},
 	"depends": {
 		"fabricloader": ">=0.18.4",
 		"minecraft": "~1.21.11",
