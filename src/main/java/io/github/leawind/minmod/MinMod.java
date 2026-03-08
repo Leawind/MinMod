@@ -5,7 +5,6 @@ import io.github.leawind.minmod.world.SavedBlockData;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 
 @SuppressWarnings("unused")
@@ -26,16 +25,9 @@ public class MinMod implements ModInitializer {
 
       PlayerBlockBreakEvents.AFTER.register(
           (level, player, pos, state, blockEntity) -> {
-            MinecraftServer server = level.getServer();
+            SavedBlockData savedData = SavedBlockData.getSavedBlockData(level);
 
-            if (server == null) {
-              return;
-            }
-
-            // Retrieve the saved block data from the server.
-            SavedBlockData savedData = SavedBlockData.getSavedBlockData(server);
-
-            savedData.incrementBlocksBroken(); // Increment the counter each time a block is broken.
+            savedData.incrementBlocksBroken();
             player.displayClientMessage(
                 Component.literal("Blocks broken: " + savedData.getBlocksBroken()), false);
           });

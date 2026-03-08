@@ -1,8 +1,8 @@
 package io.github.leawind.minmod.world;
 
 import com.mojang.serialization.Codec;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
@@ -43,20 +43,15 @@ public class SavedBlockData extends SavedData {
     setDirty();
   }
 
-  public static SavedBlockData getSavedBlockData(MinecraftServer server) {
-    // This could be either the overworld or another dimension.
-    ServerLevel level = server.getLevel(ServerLevel.OVERWORLD);
-
+  public static SavedBlockData getSavedBlockData(Level level) {
     if (level == null) {
       return new SavedBlockData(); // Return a new instance if the level is null.
     }
 
-    // The first time the following 'computeIfAbsent' function is called, it creates a new
-    // 'SavedBlockData'
-    // instance and stores it inside the 'DimensionDataStorage'.
-    // Subsequent calls to 'computeIfAbsent' returns the saved 'SavedBlockData' NBT on disk to the
-    // Codec in our type,
-    // using the Codec to decode the NBT into our saved data.
-    return level.getDataStorage().computeIfAbsent(TYPE);
+    if (level instanceof ServerLevel serverLevel) {
+      return serverLevel.getDataStorage().computeIfAbsent(TYPE);
+    }
+    io.github.leawind.minmod.MinMod.LOGGER.warn("Level is not a server level!");
+    return new SavedBlockData();
   }
 }
