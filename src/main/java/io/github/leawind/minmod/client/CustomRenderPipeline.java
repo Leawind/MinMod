@@ -3,7 +3,6 @@ package io.github.leawind.minmod.client;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.DepthTestFunction;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.systems.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -22,7 +21,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -45,21 +43,12 @@ public class CustomRenderPipeline implements ClientModInitializer {
 
   // :::custom-pipelines:define-pipeline
   /**
-   * 自定义填充盒渲染管线
+   * 自定义线框盒渲染管线
    *
-   * <p>这个管线用于绘制一个简单的填充立方体，它具有以下特点：
-   * - 使用 DEBUG_FILLED_SNIPPET 作为基础模板
-   * - 禁用深度测试（NO_DEPTH_TEST），使立方体可以穿透墙壁被看见
-   * - 注册到渲染管线系统中，赋予唯一的标识符
+   * <p>这个管线用于绘制一个线框立方体（边界框），直接复制自 LINES 管线
    */
-  private static final RenderPipeline FILLED_THROUGH_WALLS =
-      RenderPipelines.register(
-          RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-              .withLocation(
-                  Identifier.fromNamespaceAndPath(
-                      MinMod.MOD_ID, "pipeline/debug_filled_box_through_walls"))
-              .withDepthTestFunction(DepthTestFunction.NO_DEPTH_TEST)
-              .build());
+  private static final RenderPipeline WIREFRAME_BOX = RenderPipelines.LINES;
+
   // :::custom-pipelines:define-pipeline
 
   // :::custom-pipelines:extraction-phase
@@ -142,18 +131,18 @@ public class CustomRenderPipeline implements ClientModInitializer {
 
     // 第二阶段：绘制到屏幕
     // 在这个阶段，我们将数据上传到 GPU 并执行绘制调用
-    drawFilledThroughWalls(Minecraft.getInstance(), FILLED_THROUGH_WALLS);
+    drawWireframeBox(Minecraft.getInstance(), WIREFRAME_BOX);
   }
 
   // :::custom-pipelines:extraction-phase
   /**
-   * 渲染路点/测试立方体
+   * 渲染路点/测试线框盒
    *
-   * <p>这是几何提取阶段。我们使用 BufferBuilder 来构建立方体的顶点数据。
+   * <p>这是几何提取阶段。我们使用 BufferBuilder 来构建线框盒的顶点数据。
    * 这个阶段的核心思想是：
    * 1. 保存当前的变换矩阵状态
-   * 2. 应用必要的变换（这里是移除相机位置，使立方体在世界坐标中固定）
-   * 3. 使用 BufferBuilder 添加立方体的顶点（包括位置和颜色）
+   * 2. 应用必要的变换（这里是移除相机位置，使线框盒在世界坐标中固定）
+   * 3. 使用 BufferBuilder 添加线框盒的顶点（包括位置和颜色）
    * 4. 恢复矩阵状态
    *
    * 注意：这里构建的数据只是保存在 CPU 内存中，还没有上传到 GPU
@@ -164,14 +153,14 @@ public class CustomRenderPipeline implements ClientModInitializer {
     // 获取当前的变换矩阵栈
     PoseStack matrices = context.matrices();
 
-    // 获取相机位置，用于将立方体放置在世界坐标中而不是屏幕坐标
+    // 获取相机位置，用于将线框盒放置在世界坐标中而不是屏幕坐标
     Vec3 camera = context.worldState().cameraRenderState.pos;
 
     // 保存当前的矩阵状态
     matrices.pushPose();
 
-    // 反向移动相机，使立方体固定在世界中的特定位置
-    // 这样无论相机如何移动，立方体都会显示在相对于世界的固定位置
+    // 反向移动相机，使线框盒固定在世界中的特定位置
+    // 这样无论相机如何移动，线框盒都会显示在相对于世界的固定位置
     matrices.translate(-camera.x, -camera.y, -camera.z);
 
     // 如果缓冲区为空，创建一个新的 BufferBuilder
@@ -180,35 +169,32 @@ public class CustomRenderPipeline implements ClientModInitializer {
       buffer =
           new BufferBuilder(
               allocator,
-              FILLED_THROUGH_WALLS.getVertexFormatMode(),
-              FILLED_THROUGH_WALLS.getVertexFormat());
+              WIREFRAME_BOX.getVertexFormatMode(),
+              WIREFRAME_BOX.getVertexFormat());
     }
 
-    // 渲染一个填充的立方体
+    // 渲染一个线框的立方体（边界框）
     // 参数：位置矩阵，缓冲区，起始坐标 (0, 100, 0)，结束坐标 (1, 101, 1)，颜色 (绿色，半透明)
-    renderFilledBox(matrices.last().pose(), buffer, 0f, 100f, 0f, 1f, 101f, 1f, 0f, 1f, 0f, 0.5f);
+    renderWireframeBox(matrices.last().pose(), buffer, 0f, 100f, 0f, 1f, 103f, 3f, 0f, 1f, 0f, 1f);
 
     // 恢复矩阵状态
     matrices.popPose();
   }
 
   /**
-   * 构建填充立方体的顶点数据
+   * 构建线框立方体（边界框）的顶点数据
    *
-   * <p>这个方法手动构建一个立方体的 6 个面，每个面 4 个顶点，总共 24 个顶点。
-   * 立方体的每个面都使用 GL_TRIANGLE_FAN 或类似的方式绘制（由底层渲染管线决定）。
+   * <p>这个方法手动构建一个立方体的 12 条边，每条边 2 个顶点，总共 24 个顶点。
+   * 立方体的每条边都使用 GL_LINES 的方式绘制。
    *
    * <p>顶点数据包括：
    * - 位置：3D 坐标 (x, y, z)
    * - 颜色：RGBA 值
    *
-   * <p>面的顺序（需要符合正确的缠绕顺序，用于背面剔除）：
-   * - 前面 (Front): z = maxZ
-   * - 后面 (Back): z = minZ
-   * - 左面 (Left): x = minX
-   * - 右面 (Right): x = maxX
-   * - 上面 (Top): y = maxY
-   * - 下面 (Bottom): y = minY
+   * <p>边的列表：
+   * - 底部 4 条边 (z=minZ, z=maxZ, x=minX, x=maxX)
+   * - 顶部 4 条边 (z=minZ, z=maxZ, x=minX, x=maxX)
+   * - 垂直 4 条边 (连接底部和顶部的角)
    *
    * @param positionMatrix 位置变换矩阵
    * @param buffer 缓冲区构建器，用于添加顶点
@@ -218,12 +204,12 @@ public class CustomRenderPipeline implements ClientModInitializer {
    * @param maxX 立方体最大 X 坐标
    * @param maxY 立方体最大 Y 坐标
    * @param maxZ 立方体最大 Z 坐标
-   * @param red 红色分量 (0-1)
-   * @param green 绿色分量 (0-1)
-   * @param blue 蓝色分量 (0-1)
+   * @param r 红色分量 (0-1)
+   * @param g 绿色分量 (0-1)
+   * @param b 蓝色分量 (0-1)
    * @param alpha 透明度分量 (0-1)
    */
-  private void renderFilledBox(
+  private void renderWireframeBox(
       Matrix4fc positionMatrix,
       BufferBuilder buffer,
       float minX,
@@ -232,45 +218,54 @@ public class CustomRenderPipeline implements ClientModInitializer {
       float maxX,
       float maxY,
       float maxZ,
-      float red,
-      float green,
-      float blue,
+      float r,
+      float g,
+      float b,
       float alpha) {
-    // Front Face (前面) - 面向 Z 正方向的面
-    buffer.addVertex(positionMatrix, minX, minY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, minY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, maxY, maxZ).setColor(red, green, blue, alpha);
+    
+    final float LINE_WIDTH = 2.0F;
+    
+    // Bottom edges (底部 4 条边，y = minY)
+    // Edge 1: z = minZ
+    buffer.addVertex(positionMatrix, minX, minY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, minY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 2: z = maxZ
+    buffer.addVertex(positionMatrix, minX, minY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, minY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 3: x = minX
+    buffer.addVertex(positionMatrix, minX, minY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, minX, minY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 4: x = maxX
+    buffer.addVertex(positionMatrix, maxX, minY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, minY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
 
-    // Back face (后面) - 面向 Z 负方向的面
-    buffer.addVertex(positionMatrix, maxX, minY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, minY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, maxY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, maxY, minZ).setColor(red, green, blue, alpha);
+    // Top edges (顶部 4 条边，y = maxY)
+    // Edge 5: z = minZ
+    buffer.addVertex(positionMatrix, minX, maxY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, maxY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 6: z = maxZ
+    buffer.addVertex(positionMatrix, minX, maxY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 7: x = minX
+    buffer.addVertex(positionMatrix, minX, maxY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, minX, maxY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 8: x = maxX
+    buffer.addVertex(positionMatrix, maxX, maxY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
 
-    // Left face (左面) - 面向 X 负方向的面
-    buffer.addVertex(positionMatrix, minX, minY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, minY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, maxY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, maxY, minZ).setColor(red, green, blue, alpha);
-
-    // Right face (右面) - 面向 X 正方向的面
-    buffer.addVertex(positionMatrix, maxX, minY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, minY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, maxY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setColor(red, green, blue, alpha);
-
-    // Top face (上面) - 面向 Y 正方向的面
-    buffer.addVertex(positionMatrix, minX, maxY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, maxY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, maxY, minZ).setColor(red, green, blue, alpha);
-
-    // Bottom face (下面) - 面向 Y 负方向的面
-    buffer.addVertex(positionMatrix, minX, minY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, minY, minZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, maxX, minY, maxZ).setColor(red, green, blue, alpha);
-    buffer.addVertex(positionMatrix, minX, minY, maxZ).setColor(red, green, blue, alpha);
+    // Vertical edges (垂直 4 条边，连接底部和顶部)
+    // Edge 9: (minX, minZ)
+    buffer.addVertex(positionMatrix, minX, minY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, minX, maxY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 10: (maxX, minZ)
+    buffer.addVertex(positionMatrix, maxX, minY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, maxY, minZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 11: (minX, maxZ)
+    buffer.addVertex(positionMatrix, minX, minY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, minX, maxY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    // Edge 12: (maxX, maxZ)
+    buffer.addVertex(positionMatrix, maxX, minY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
+    buffer.addVertex(positionMatrix, maxX, maxY, maxZ).setColor(r, g, b, alpha).setNormal(0.0F, 0.0F, 0.0F).setLineWidth(LINE_WIDTH);
   }
 
   // :::custom-pipelines:extraction-phase
@@ -289,7 +284,7 @@ public class CustomRenderPipeline implements ClientModInitializer {
    * @param client Minecraft 客户端实例，用于获取渲染目标等信息
    * @param pipeline 要使用的渲染管线
    */
-  private void drawFilledThroughWalls(
+  private void drawWireframeBox(
       Minecraft client, @SuppressWarnings("SameParameterValue") RenderPipeline pipeline) {
     // 从 BufferBuilder 构建最终的网格数据
     // 这会锁定缓冲区，准备好进行 GPU 上传
