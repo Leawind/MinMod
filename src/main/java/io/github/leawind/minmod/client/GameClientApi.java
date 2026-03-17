@@ -31,6 +31,11 @@ public class GameClientApi {
     ON_GAME_RENDERER_CLOSE.on(() -> CustomRenderPipeline.getInstance().close());
 
     ON_BEFORE_TRANSLUCENT.on(
-        (context) -> CustomRenderPipeline.getInstance().extractAndDrawWaypoint(context));
+        (context) -> {
+          if (context.isPresent()) {
+            return;
+          }
+          CustomRenderPipeline.getInstance().extractAndDrawWaypoint(context);
+        });
   }
 }
