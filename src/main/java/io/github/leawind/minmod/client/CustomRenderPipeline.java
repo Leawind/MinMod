@@ -15,8 +15,6 @@ import io.github.leawind.minmod.MinMod;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -100,8 +98,6 @@ public class CustomRenderPipeline implements ClientModInitializer {
   @Override
   public void onInitializeClient() {
     instance = this;
-    // 通过 fabric API 注册 BEFORE_TRANSLUCENT 事件
-    WorldRenderEvents.BEFORE_TRANSLUCENT.register(this::extractAndDrawWaypoint);
   }
 
   /// 主渲染回调方法
@@ -112,7 +108,11 @@ public class CustomRenderPipeline implements ClientModInitializer {
   /// 2. 将构建好的几何体绘制到屏幕上
   ///
   /// @param context 世界渲染上下文，包含渲染所需的各种状态和信息
-  public void extractAndDrawWaypoint(WorldRenderContext context) {
+  public void extractAndDrawWaypoint(GameClientApi.RenderContext context) {
+    if (context.isPresent()) {
+      return;
+    }
+
     // 第一阶段：提取几何数据
     // 在这个阶段，我们构建顶点和索引数据，但还不发送到 GPU
     renderWaypoint(context);
@@ -135,12 +135,12 @@ public class CustomRenderPipeline implements ClientModInitializer {
   /// 注意：这里构建的数据只是保存在 CPU 内存中，还没有上传到 GPU
   ///
   /// @param context 世界渲染上下文
-  private void renderWaypoint(WorldRenderContext context) {
+  private void renderWaypoint(GameClientApi.RenderContext context) {
     // 获取当前的变换矩阵栈
-    PoseStack matrices = context.matrices();
+    PoseStack matrices = context.matrices;
 
     // 获取相机位置，用于将线框盒放置在世界坐标中而不是屏幕坐标
-    Vec3 camera = context.worldState().cameraRenderState.pos;
+    Vec3 camera = context.renderState.cameraRenderState.pos;
 
     // 保存当前的矩阵状态
     matrices.pushPose();
