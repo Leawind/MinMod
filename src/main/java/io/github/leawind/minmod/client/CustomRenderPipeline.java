@@ -39,10 +39,11 @@ public class CustomRenderPipeline implements ClientModInitializer {
 
   private static final RenderPipeline WIREFRAME_BOX = RenderPipelines.LINES;
 
-  private static final ByteBufferBuilder allocator =
+  private static final ByteBufferBuilder ALLOCATOR =
       new ByteBufferBuilder(RenderType.SMALL_BUFFER_SIZE);
 
   private BufferBuilder buffer;
+  private boolean isEmpty = true;
 
   private static final Vector4f COLOR_MODULATOR = new Vector4f(1f, 1f, 1f, 1f);
   private static final Vector3f MODEL_OFFSET = new Vector3f();
@@ -79,6 +80,8 @@ public class CustomRenderPipeline implements ClientModInitializer {
   ///
   /// @param context 世界渲染上下文
   private void renderWaypoint(GameClientApi.RenderContext context) {
+    isEmpty = true;
+
     PoseStack matrices = context.matrices;
     Vec3 camera = context.renderState.cameraRenderState.pos;
 
@@ -88,10 +91,25 @@ public class CustomRenderPipeline implements ClientModInitializer {
     if (buffer == null) {
       buffer =
           new BufferBuilder(
-              allocator, WIREFRAME_BOX.getVertexFormatMode(), WIREFRAME_BOX.getVertexFormat());
+              ALLOCATOR, WIREFRAME_BOX.getVertexFormatMode(), WIREFRAME_BOX.getVertexFormat());
     }
 
-    renderWireframeBox(matrices.last().pose(), buffer, 0f, 100f, 0f, 1f, 103f, 3f, 0f, 1f, 0f, 1f);
+    for (var aabb : GameClientApi.aabbList) {
+      renderWireframeBox(
+          matrices.last().pose(),
+          buffer,
+          (float) aabb.minX,
+          (float) aabb.minY,
+          (float) aabb.minZ,
+          (float) aabb.maxX,
+          (float) aabb.maxY,
+          (float) aabb.maxZ,
+          0f,
+          1f,
+          1f,
+          1f);
+      isEmpty = false;
+    }
 
     matrices.popPose();
   }
@@ -181,6 +199,11 @@ public class CustomRenderPipeline implements ClientModInitializer {
   /// @param pipeline 要使用的渲染管线
   private void drawWireframeBox(
       Minecraft client, @SuppressWarnings("SameParameterValue") RenderPipeline pipeline) {
+
+    if (isEmpty) {
+      return;
+    }
+
     MeshData builtBuffer = buffer.buildOrThrow();
     MeshData.DrawState drawParameters = builtBuffer.drawState();
     VertexFormat format = drawParameters.format();
@@ -246,7 +269,7 @@ public class CustomRenderPipeline implements ClientModInitializer {
     VertexFormat.IndexType indexType;
 
     if (pipeline.getVertexFormatMode() == VertexFormat.Mode.QUADS) {
-      builtBuffer.sortQuads(allocator, RenderSystem.getProjectionType().vertexSorting());
+      builtBuffer.sortQuads(ALLOCATOR, RenderSystem.getProjectionType().vertexSorting());
       indices = pipeline.getVertexFormat().uploadImmediateIndexBuffer(builtBuffer.indexBuffer());
       indexType = builtBuffer.drawState().indexType();
     } else {
@@ -285,7 +308,7 @@ public class CustomRenderPipeline implements ClientModInitializer {
   ///
   /// 当 mod 关闭或不再需要时调用，负责释放所有分配的资源
   public void close() {
-    allocator.close();
+    ALLOCATOR.close();
 
     if (vertexBuffer != null) {
       vertexBuffer.close();
