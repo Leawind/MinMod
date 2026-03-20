@@ -10,9 +10,14 @@
 	"license": "MIT",
 	"icon": "assets/minmod/icon.png",
 	"environment": "*",
+	"mixins": [
+		"minmod.mixins.json"
+	],
 	"entrypoints": {
 		"main": [
 			"io.github.leawind.minmod.MinMod"
+		],
+		"client": [
 		]
 	},
 	"depends": {
